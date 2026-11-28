@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =======================
+// ENUMS
+// =======================
+
+enum UserRole {
+  ADMIN
+  MOVER
+  CUSTOMER
+}
+
+enum MoverDecision {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum ExecutionStage {
+  NOT_STARTED
+  PACKING
+  ON_THE_WAY
+  DELIVERED
+}
+
+enum BoxStatus {
+  PENDING
+  PACKED
+  IN_TRANSIT
+  DELIVERED
+}
+
+
+
+// =======================
+// USERS
+// =======================
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  phone     String?
+  role      UserRole @default(CUSTOMER)
+ isActive Boolean  @default(true)
+  customerOrders Order[] @relation("CustomerOrders")
+  moverOrders    Order[] @relation("MoverOrders")
+  stageLogs      OrderStageLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// =======================
+// SERVICES
+// =======================
+
+model Service {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+  price       Decimal @db.Decimal(10, 2)
+  isActive    Boolean @default(true)
+
+  orderServices OrderService[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// =======================
+// ORDERS
+// =======================
+
+model Order {
+  id          String @id @default(uuid())
+  orderNumber String @unique
+
+  // Customer information
+  customerId    String?
+  customerName  String
+  customerPhone String
+
+customer User? @relation("CustomerOrders", fields: [customerId], references: [id])
+
+  // Addresses
+  pickupAddress  String
+  dropoffAddress String
+
+  pickupFloor  Int?
+  dropoffFloor Int?
+
+  // Moving information
+  roomsCount Int
+  boxesCount Int
+
+  rentalDurationDays Int?
+
+  scheduledDate DateTime
+
+  // Mover assignment
+  moverId String?
+
+ mover User? @relation("MoverOrders", fields: [moverId], references: [id])
+
+  moverDecision  MoverDecision @default(PENDING)
+  rejectionReason String?
+
+  // Execution
+  executionStage ExecutionStage @default(NOT_STARTED)
+
+  // Pricing
+  totalPrice Decimal @default(0) @db.Decimal(12, 2)
+
+  // Relations
+  orderServices OrderService[]
+  boxes         OrderBox[]
+  stageLogs     OrderStageLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([moverId])
+  @@index([moverDecision])
+  @@index([executionStage])
+}
+
+// =======================
+// ORDER SERVICES
+// =======================
+
+model OrderService {
+  id String @id @default(uuid())
+
+  orderId   String
+  serviceId String
+
+ order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+service Service @relation(fields: [serviceId], references: [id])
+
+  quantity  Int     @default(1)
+  unitPrice Decimal @db.Decimal(10, 2)
+
+  @@unique([orderId, serviceId])
+}
+
+// =======================
+// ORDER BOXES
+// =======================
+
+model OrderBox {
+  id String @id @default(uuid())
+
+  orderId String
+
+  order Order @relation( fields: [orderId], references: [id],onDelete: Cascade )
+
+  boxCode String @unique
+  qrToken String @unique
+
+  name     String?
+  room     String?
+  contents String[] @default([])
+
+  isFragile Boolean @default(false)
+
+  status BoxStatus @default(PENDING)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+}
+
+// =======================
+// ORDER STAGE LOGS
+// =======================
+
+model OrderStageLog {
+  id String @id @default(uuid())
+
+  orderId String
+
+  order Order @relation(fields: [orderId], references: [id],onDelete: Cascade  )
+
+  changedById String?
+
+  changedBy User? @relation(  fields: [changedById], references: [id])
+
+  stage ExecutionStage
+
+  note String?
+
+  changedAt DateTime @default(now())
+
+  @@index([orderId])
+}
